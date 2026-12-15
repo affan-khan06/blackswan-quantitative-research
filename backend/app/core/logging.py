@@ -1,36 +1,34 @@
+from __future__ import annotations
+
 import json
 import logging
-import sys
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
 
 
 class JsonFormatter(logging.Formatter):
-    """Structured JSON log formatter for production observability."""
-
     def format(self, record: logging.LogRecord) -> str:
-        payload: dict[str, Any] = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+        item = {
+            "timestamp": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
         }
-        if hasattr(record, "extra_data") and isinstance(record.extra_data, dict):
-            payload.update(record.extra_data)
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
-        return json.dumps(payload, default=str)
+            item["exception"] = self.formatException(record.exc_info)
+        for key in ("job_id", "experiment_id", "symbol", "method", "status"):
+            if hasattr(record, key):
+                item[key] = getattr(record, key)
+        return json.dumps(item, default=str)
 
 
-def configure_logging(level: int = logging.INFO) -> logging.Logger:
-    logger = logging.getLogger("blackswan")
-    if not logger.handlers:
-        handler = logging.StreamHandler(sys.stdout)
-        handler.setFormatter(JsonFormatter())
-        logger.addHandler(handler)
-    logger.setLevel(level)
-    logger.propagate = False
-    return logger
+def configure_logging() -> None:
+    handler = logging.StreamHandler()
+    handler.setFormatter(JsonFormatter())
+    root = logging.getLogger()
+    root.handlers.clear()
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
 
 
-logger = configure_logging()
+def get_logger(name: str) -> logging.Logger:
+    return logging.getLogger(name)

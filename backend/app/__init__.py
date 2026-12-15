@@ -1,1 +1,1 @@
-"""FastAPI application package."""
+"""BLACKSWAN quantitative risk application."""
