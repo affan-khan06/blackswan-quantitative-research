@@ -1,108 +1,41 @@
 # BLACKSWAN — Quantifying the Uncertain
 
-> **Regime-aware Monte Carlo portfolio risk intelligence using historical Indian market data, stochastic simulation, GARCH volatility modelling, and quantitative stress testing.**
+Research platform for portfolio risk using historical Indian market observations, reproducible stochastic simulation, volatility models and out-of-sample validation.
 
-BLACKSWAN is an institutional-grade quantitative portfolio risk research platform focused on Indian NSE markets. Rather than attempting directional stock price prediction, BLACKSWAN estimates forward loss distributions, latent volatility regimes, Euler risk contributions, crisis vulnerabilities, and out-of-sample Value at Risk calibration.
+**Repository description:** Regime-aware Monte Carlo portfolio risk intelligence using historical Indian market data, stochastic simulation, GARCH volatility modelling and quantitative stress testing.
 
----
+> Research software only. Simulations describe conditional distributions under stated assumptions; they are not guaranteed forecasts or investment advice.
 
-## Core Capabilities
+## Status
 
-- **NSE Data Engineering Pipeline**: Automated acquisition (`yfinance` + Yahoo Finance v8 Chart API), NSE market calendar holiday filtering, strict common-date inner alignment without return forward-filling, corporate-action adjusted close preservation, and per-asset `DataQualityReport` manifests.
-- **Four Stochastic Simulation Engines**:
-  - **Gaussian Monte Carlo**: Cholesky factorization ($\Sigma = LL^T$) with explicit PSD eigenvalue adjustment reporting.
-  - **Historical Bootstrap**: Cross-sectional multivariate resampling preserving empirical fat tails and co-movement.
-  - **Circular Block Bootstrap**: Contiguous block resampling ($b$-day blocks) preserving short-horizon volatility clustering.
-  - **Regime-Switching Monte Carlo**: Markov-chain regime transitions coupled with regime-conditioned return distributions and a **Crisis Correlation Sensitivity Mode** ($\rho_{\text{HIGH\_VOL}} \to 0.85$).
-- **Econometric Volatility & Regime Modelling**:
-  - **GARCH(1,1)** via `arch` with stationarity validation ($\alpha + \beta < 1$), convergence diagnostics, and multi-step variance forecasts.
-  - **3-State Gaussian HMM** via `hmmlearn` on causal features ($r_{m,t}, \sigma^{(21)}_{m,t}, |r_{m,t}|$) with strict post-fit volatility ordering into `LOW_VOL`, `NORMAL`, and `HIGH_VOL`.
-- **Portfolio Risk & Euler Attribution**: Consistent positive-loss VaR & CVaR (95% and 99%), pathwise maximum drawdown distribution, downside deviation, and exact Euler volatility decomposition ($\sum_i \text{CCR}_i = \sigma_p$).
-- **Stress Testing & Out-of-Sample Backtesting**: Observed historical replays (2008 GFC, 2020 COVID-19, 2022 Tightening, 2024 Election Volatility), clearly separated hypothetical shocks, and chronological walk-forward rolling VaR backtesting with **Kupiec POF** and **Christoffersen Conditional Coverage** tests.
-- **Reproducible Experiment Registry & PDF Reports**: Seeded PCG64 RNGs, SQLAlchemy persistence (SQLite / PostgreSQL), experiment comparison, and downloadable ReportLab + Matplotlib PDF research reports.
+The research specification and a working MVP are implemented. Current features include licensed CSV ingestion with persistent local raw/processed data, historical analytics, Gaussian/bootstrap/block/regime-switching simulation, GARCH/HMM diagnostics, VaR/ES, historical and hypothetical stress paths, walk-forward historical VaR testing, experiment persistence, PDF export, and a backend-driven research terminal. No market dataset or performance result is bundled until its provenance and redistribution rights are verified.
 
----
+## Product boundaries
 
-## System Architecture
+BLACKSWAN is designed for end-of-day portfolio risk research. It does not execute trades, provide investment recommendations, or promise predictive accuracy. Every displayed financial statistic must be computed from a provenance-tracked dataset or a clearly identified user-supplied dataset. Empty states are preferable to fabricated values.
 
-```
-+---------------------------------------------------------------------------+
-|           React + TypeScript + Tailwind CSS + Plotly.js Terminal          |
-|  Command Center | Simulation Lab | Distribution | Regimes | Stress Lab    |
-|  Model Validation | Research Reports (PDF Export)                         |
-+-------------------------------------+-------------------------------------+
-                                      | /api/* (Express Gateway / Nginx)
-+-------------------------------------v-------------------------------------+
-|                       FastAPI Quantitative Backend                        |
-|  Data Pipeline   -> Research Engine -> Simulation      -> Risk & Reports  |
-|  - acquisition      - analytics        - gaussian         - var / cvar    |
-|  - validation       - covariance       - hist_bootstrap   - attribution   |
-|  - market_calendar  - volatility       - block_bootstrap  - backtesting   |
-|  - preprocessing    - regime_hmm       - regime_switching - stress tests  |
-+-------------------------------------+-------------------------------------+
-                                      |
-                    SQLAlchemy ORM (SQLite / PostgreSQL)
+## Architecture
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for component and dependency maps, data contracts, model equations, leakage controls, integration boundaries, and technical uncertainties. The initial target structure is:
+
+```text
+backend/app/{api,core,data,research,simulation,risk,stress,database,schemas,services}/
+backend/tests/
+frontend/src/{api,components,pages,types}/
+docs/
+data/{raw,processed,manifests}/   # local only; excluded from Git
 ```
 
----
+## Data acquisition
 
-## Quickstart (Local Development)
+The supported first path is an explicit local CSV import of daily observations; the user must supply a file they are entitled to use. The acquisition adapter will later support Yahoo Finance as an opt-in research convenience only, subject to its current terms and provider restrictions. NSE downloads are not scraped: NSE's terms prohibit systematic automated collection, and its data policy restricts use and redistribution. For production or redistribution, obtain a written license from NSE/NSE Data or another authorized vendor. Details and source links are in [`docs/DATA_PROVENANCE.md`](docs/DATA_PROVENANCE.md).
 
-### 1. Python Backend Environment
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
+## Local development
 
-### 2. Frontend & Gateway Dependencies
-```bash
-npm install
-```
+Run with `docker compose up --build` (Python 3.12, Node 22 and Docker required), or follow the direct developer commands in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The API and React/Vite client use PostgreSQL for experiments and ignored local files for uploaded datasets.
 
-### 3. Run Full Stack (Single Command)
-```bash
-npm run dev
-```
-This launches the FastAPI quantitative engine on port `8787` and the Vite/Express Quant Terminal on `http://localhost:3000`.
+The separate lung imaging research project is in [`lung-detector/`](lung-detector/README.md); use its own Docker Compose file from that directory. It does not share the financial API, database, or datasets.
 
-### 4. Run Backend Directly (Optional)
-```bash
-uvicorn backend.app.main:app --reload --port 8787
-```
+## Limitations
 
----
-
-## Docker & PostgreSQL Deployment
-
-```bash
-cp .env.example .env
-docker compose up --build
-```
-Services started:
-- `postgres` (PostgreSQL 16 on port `5432`)
-- `backend` (FastAPI on port `8000`)
-- `frontend` (Nginx serving built React/Vite bundle on port `3000`)
-
----
-
-## Testing & Verification
-
-```bash
-# Python unit & FastAPI integration suite (pytest)
-.venv/bin/pytest -v
-
-# Frontend TypeScript check & formatter unit tests
-npm run lint
-npx --yes tsx --test src/utils/formatters.test.ts
-```
-
----
-
-## Key Assumptions & Limitations
-
-1. **No Directional Price Prediction**: Simulations quantify dispersion and tail risk under historical and econometric assumptions; they are not buy/sell signals or guaranteed forecasts.
-2. **Survivorship & Structural Break Risk**: Evaluating current NSE constituents backward introduces survivorship bias; unprecedented structural shocks may exceed historical crisis magnitudes.
-3. **Zero Look-Ahead Policy**: Out-of-sample HMM evaluations and rolling VaR backtests standardize features and fit parameters strictly on observations $\le t-1$.
-
-See [`docs/RESEARCH_SPEC.md`](docs/RESEARCH_SPEC.md), [`docs/DATASET_PROVENANCE.md`](docs/DATASET_PROVENANCE.md), and [`docs/API_REFERENCE.md`](docs/API_REFERENCE.md) for full mathematical and operational details.
+Risk estimates depend on sampling windows, instrument coverage, corporate-action treatment, model assumptions and portfolio conventions. Historical crises do not represent all possible future conditions. Simulated dependence can fail precisely when diversification is most needed. Several specified workflows remain incomplete; they are listed in the development guide. See the methodology documentation before interpreting results.
